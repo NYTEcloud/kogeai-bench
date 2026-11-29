@@ -1,0 +1,40 @@
+name: bench
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run hidden tests
+        run: python3 tests/run_all.py
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-results
+          path: results/ci-results.json
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f results/ci-results.json ]; then
+            python3 - <<'PY'
+          import json, pathlib
+          d=json.loads(pathlib.Path("results/ci-results.json").read_text())
+          print("## Function-task results")
+          print("| model | pass |")
+          print("|---|---|")
+          for m,s in (d.get("summary") or {}).items():
+              print(f"| {m} | {s['passed']}/{s['total']} |")
+          print("\n## Review rubric")
+          for r in d.get("reviews") or []:
+              print(f"- {r.get('model')}: planted {r.get('planted_score')} found={r.get('planted_found')} missed={r.get('planted_missed')} extra={r.get('extra_found')}")
+          PY
+          fi

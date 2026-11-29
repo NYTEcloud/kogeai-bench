@@ -1,0 +1,73 @@
+--- a/worker/src/util/time.ts
++++ b/worker/src/util/time.ts
+@@ -34,20 +34,62 @@
+   if (!Number.isFinite(h)) return 0;
+   return Math.min(23, Math.max(0, Math.floor(h)));
+ }
+ 
+-/** Next instant at or after `at` that is outside quiet hours, by walking hour by hour (max 48). */
++/** Next instant at or after `at` that is outside quiet hours, by walking local hour by hour (max 48). */
+ export function nextOpenTime(at: Date, timeZone: string, startHour: number, endHour: number): Date {
+   if (!inQuietHours(at, timeZone, startHour, endHour)) return at;
+-  const cur = new Date(at.getTime());
+-  // Align to the next hour boundary in UTC, then check each hour. Close enough for quiet-hour gating.
+-  cur.setUTCMinutes(0, 0, 0);
+-  cur.setUTCHours(cur.getUTCHours() + 1);
++  let cur = at.getTime();
+   for (let i = 0; i < 48; i++) {
+-    if (!inQuietHours(cur, timeZone, startHour, endHour)) return cur;
+-    cur.setUTCHours(cur.getUTCHours() + 1);
++    const c = localComponents(new Date(cur), timeZone);
++    cur = localToInstant(c.year, c.month, c.day, c.hour + 1, timeZone);
++    if (!inQuietHours(new Date(cur), timeZone, startHour, endHour)) return new Date(cur);
+   }
+-  return cur;
++  return new Date(cur);
+ }
+ 
++function localComponents(at: Date, timeZone: string): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
++  const parts = new Intl.DateTimeFormat('en-US', {
++    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
++    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
++  }).formatToParts(at);
++  return {
++    year: Number(parts.find((p) => p.type === 'year')?.value ?? '0'),
++    month: Number(parts.find((p) => p.type === 'month')?.value ?? '0'),
++    day: Number(parts.find((p) => p.type === 'day')?.value ?? '0'),
++    hour: Number(parts.find((p) => p.type === 'hour')?.value ?? '0'),
++    minute: Number(parts.find((p) => p.type === 'minute')?.value ?? '0'),
++    second: Number(parts.find((p) => p.type === 'second')?.value ?? '0'),
++  };
++}
++
++function localToInstant(year: number, month: number, day: number, hour: number, timeZone: string): number {
++  const target = Date.UTC(year, month - 1, day, hour, 0, 0, 0);
++  let t = target;
++  for (let i = 0; i < 3; i++) {
++    const c = localComponents(new Date(t), timeZone);
++    const localAsUtc = Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute, c.second);
++    t = target - (localAsUtc - t);
++  }
++  return t;
++}
++
++/** Calendar date (YYYY-MM-DD) in the given IANA timezone at instant `at`. */
++export function dayInZone(at: Date, timeZone: string): string {
++  try {
++    const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
++    const y = parts.find((p) => p.type === 'year')?.value ?? '0000';
++    const m = parts.find((p) => p.type === 'month')?.value ?? '01';
++    const d = parts.find((p) => p.type === 'day')?.value ?? '01';
++    return `${y}-${m}-${d}`;
++  } catch {
++    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
++    const y = parts.find((p) => p.type === 'year')?.value ?? '0000';
++    const m = parts.find((p) => p.type === 'month')?.value ?? '01';
++    const d = parts.find((p) => p.type === 'day')?.value ?? '01';
++    return `${y}-${m}-${d}`;
++  }
++}
++
+ export function addHours(at: Date, hours: number): Date {
+   return new Date(at.getTime() + hours * 3600_000);
+ }

@@ -1,0 +1,23 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { STORAGE_KEY } from "./config";
+import { defaultState, mergeState } from "../public/engine/js/coins.js";
+
+export type GameState = ReturnType<typeof mergeState>;
+
+export async function loadState(): Promise<GameState> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return mergeState(defaultState());
+    return mergeState(JSON.parse(raw) as unknown);
+  } catch {
+    return mergeState(defaultState());
+  }
+}
+
+export async function saveState(state: GameState): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(mergeState(state)));
+  } catch {
+    // On-device only; a full disk is not fatal to play.
+  }
+}

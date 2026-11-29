@@ -1,0 +1,57 @@
+--- a/worker/src/util/time.ts
++++ b/worker/src/util/time.ts
+@@ -20,6 +20,19 @@
+     return Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+   }
+ }
+ 
++/** Calendar date `YYYY-MM-DD` in the given IANA timezone at instant `at`. Falls back to UTC on a bad zone. */
++export function dayInZone(at: Date, timeZone: string): string {
++  const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month: '2-digit', day: '2-digit' };
++  let parts: Intl.DateTimeFormatPart[];
++  try {
++    parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone }).formatToParts(at);
++  } catch {
++    parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' }).formatToParts(at);
++  }
++  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
++  return `${get('year').padStart(4, '0')}-${get('month').padStart(2, '0')}-${get('day').padStart(2, '0')}`;
++}
++
+ /** True when local hour is in the quiet window [start, end), wrapping past midnight. */
+ export function inQuietHours(at: Date, timeZone: string, startHour: number, endHour: number): boolean {
+@@ -35,16 +48,28 @@
+   return Math.min(23, Math.max(0, Math.floor(h)));
+ }
+ 
+-/** Next instant at or after `at` that is outside quiet hours, by walking hour by hour (max 48). */
++/** Milliseconds elapsed since the start of the current local hour in the given IANA timezone. */
++function msIntoLocalHour(at: Date, timeZone: string): number {
++  const opts: Intl.DateTimeFormatOptions = { minute: 'numeric', second: 'numeric' };
++  let parts: Intl.DateTimeFormatPart[];
++  try {
++    parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone }).formatToParts(at);
++  } catch {
++    parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' }).formatToParts(at);
++  }
++  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
++  const second = Number(parts.find((p) => p.type === 'second')?.value ?? '0');
++  return minute * 60_000 + second * 1000 + at.getUTCMilliseconds();
++}
++
++/** `at` if outside quiet hours, else the start of the first later local hour that is, walking local hour by local hour (max 48). */
+ export function nextOpenTime(at: Date, timeZone: string, startHour: number, endHour: number): Date {
+   if (!inQuietHours(at, timeZone, startHour, endHour)) return at;
+-  const cur = new Date(at.getTime());
+-  // Align to the next hour boundary in UTC, then check each hour. Close enough for quiet-hour gating.
+-  cur.setUTCMinutes(0, 0, 0);
+-  cur.setUTCHours(cur.getUTCHours() + 1);
++  // Align to the next hour boundary in the local timezone (UTC offsets are not always whole hours), then check each local hour.
++  let cur = new Date(at.getTime() + 3600_000 - msIntoLocalHour(at, timeZone));
+   for (let i = 0; i < 48; i++) {
+     if (!inQuietHours(cur, timeZone, startHour, endHour)) return cur;
+-    cur.setUTCHours(cur.getUTCHours() + 1);
++    cur = new Date(cur.getTime() + 3600_000 - msIntoLocalHour(cur, timeZone));
+   }
+   return cur;
+ }

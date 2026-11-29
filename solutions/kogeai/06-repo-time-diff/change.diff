@@ -1,0 +1,96 @@
+--- a/worker/src/util/time.ts
++++ b/worker/src/util/time.ts
+@@
+ export function inQuietHours(at: Date, timeZone: string, startHour: number, endHour: number): boolean {
+   const start = clampHour(startHour);
+   const end = clampHour(endHour);
+   if (start === end) return false;
+   const hour = hourInZone(at, timeZone);
+   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+ }
+@@
+ /** Next instant at or after `at` that is outside quiet hours, by walking hour by hour (max 48). */
+ export function nextOpenTime(at: Date, timeZone: string, startHour: number, endHour: number): Date {
+   if (!inQuietHours(at, timeZone, startHour, endHour)) return at;
+-  const cur = new Date(at.getTime());
+-  // Align to the next hour boundary in UTC, then check each hour. Close enough for quiet-hour gating.
+-  cur.setUTCMinutes(0, 0, 0);
+-  cur.setUTCHours(cur.getUTCHours() + 1);
+-  for (let i = 0; i < 48; i++) {
+-    if (!inQuietHours(cur, timeZone, startHour, endHour)) return cur;
+-    cur.setUTCHours(cur.getUTCHours() + 1);
+-  }
+-  return cur;
++  /** Helper: return UTC timestamp at start of the local hour containing `at`. */
++  const localStart = (t: Date): Date => {
++    const offsetMins = getOffsetMinutes(t, timeZone);
++    const utcMs = t.getTime() - offsetMins * 60_000;
++    const d = new Date(utcMs);
++    d.setUTCMinutes(0, 0, 0);
++    return d;
++  };
++
++  const getOffsetMinutes = (t: Date, tz: string): number => {
++    try {
++      const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(t);
++      const tzPart = parts.find((p) => p.type === 'timeZoneName');
++      if (!tzPart) return 0;
++      const m = /^GMT([+-]\d{1,2})(?::(\d{2}))?$/.exec(tzPart.value);
++      if (!m) return 0;
++      const hrs = parseInt(m[1], 10);
++      const mins = m[2] ? parseInt(m[2], 10) : 0;
++      return Math.abs(hrs) * 60 + mins;
++    } catch {
++      return 0;
++    }
++  };
++
++  let cur = localStart(at);
++  for (let i = 0; i < 48; i++) {
++    if (!inQuietHours(cur, timeZone, startHour, endHour)) return cur;
++    cur = addHours(cur, 1);
++    cur = localStart(cur);
++  }
++  return cur;
+ }
+ 
+ export function addHours(at: Date, hours: number): Date {
+   return new Date(at.getTime() + hours * 3600_000);
+ }
+@@
+ export const E164 = /^\+[1-9]\d{7,14}$/;
+ 
+ export function normalizePhone(raw: string): string | null {
+@@
+   }
+   return null;
+ }
++
++/** Return calendar date `YYYY-MM-DD` of `at` in given IANA timezone. */
++export function dayInZone(at: Date, timeZone: string): string {
++  try {
++    const parts = new Intl.DateTimeFormat('en-US', {
++      timeZone,
++      year: 'numeric',
++      month: '2-digit',
++      day: '2-digit',
++      hourCycle: 'h23',
++    }).formatToParts(at);
++    const year = parts.find((p) => p.type === 'year')?.value ?? '0000';
++    const month = parts.find((p) => p.type === 'month')?.value ?? '01';
++    const day = parts.find((p) => p.type === 'day')?.value ?? '01';
++    return `${year}-${month}-${day}`;
++  } catch {
++    const parts = new Intl.DateTimeFormat('en-US', {
++      timeZone: 'UTC',
++      year: 'numeric',
++      month: '2-digit',
++      day: '2-digit',
++      hourCycle: 'h23',
++    }).formatToParts(at);
++    const year = parts.find((p) => p.type === 'year')?.value ?? '0000';
++    const month = parts.find((p) => p.type === 'month')?.value ?? '01';
++    const day = parts.find((p) => p.type === 'day')?.value ?? '01';
++    return `${year}-${month}-${day}`;
++  }
++}
