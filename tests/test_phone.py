@@ -17,7 +17,8 @@ def load_mod():
 class PhoneTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.fn = load_mod().normalize_to_e164
+        # Store on the class via staticmethod so unittest does not bind the instance as raw.
+        cls.fn = staticmethod(load_mod().normalize_to_e164)
 
     def test_us_10_digit_punct(self):
         self.assertEqual(self.fn("(615) 555-1212"), "+16155551212")

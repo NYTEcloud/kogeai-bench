@@ -17,7 +17,8 @@ def load_mod():
 class CsvTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.fn = load_mod().csv_to_records
+        # Store on the class via staticmethod so unittest does not bind the instance as the text arg.
+        cls.fn = staticmethod(load_mod().csv_to_records)
 
     def test_empty(self):
         self.assertEqual(self.fn(""), [])
