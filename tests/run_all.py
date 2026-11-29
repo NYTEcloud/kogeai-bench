@@ -56,12 +56,12 @@ TASKS = {
     "07-repo-storage-whole": {
         "kind": "node-ts",
         "file": "src/storage.ts",
-        "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_storage_edit.mjs"],
+        "cmd": ["node", "--experimental-strip-types", "--import", "./tests/register-ext.mjs", "--test", "tests/test_storage_edit.mjs"],
     },
     "07-repo-storage-sr": {
         "kind": "node-ts",
         "file": "src/storage.ts",
-        "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_storage_edit.mjs"],
+        "cmd": ["node", "--experimental-strip-types", "--import", "./tests/register-ext.mjs", "--test", "tests/test_storage_edit.mjs"],
     },
 }
 
