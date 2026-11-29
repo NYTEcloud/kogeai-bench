@@ -1,0 +1,27 @@
+diff --git a/src/storage.ts b/src/storage.ts
+index dcecd5c..bb030c6 100644
+--- a/src/storage.ts
++++ b/src/storage.ts
+@@ -21,3 +21,22 @@ export async function saveState(state: GameState): Promise<void> {
+     // On-device only; a full disk is not fatal to play.
+   }
+ }
++
++export async function clearState(): Promise<void> {
++  try {
++    await AsyncStorage.removeItem(STORAGE_KEY);
++  } catch {
++    // Ignore errors: if we can't delete it, it's fine.
++  }
++}
++
++export async function hasState(): Promise<boolean> {
++  try {
++    const raw = await AsyncStorage.getItem(STORAGE_KEY);
++    if (!raw) return false;
++    JSON.parse(raw);
++    return true;
++  } catch {
++    return false;
++  }
++}

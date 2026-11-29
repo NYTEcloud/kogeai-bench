@@ -1,0 +1,79 @@
+diff --git a/worker/src/util/time.ts b/worker/src/util/time.ts
+index 20dbc98..22d8119 100644
+--- a/worker/src/util/time.ts
++++ b/worker/src/util/time.ts
+@@ -38,13 +38,33 @@ export function clampHour(h: number): number {
+ /** Next instant at or after `at` that is outside quiet hours, by walking hour by hour (max 48). */
+ export function nextOpenTime(at: Date, timeZone: string, startHour: number, endHour: number): Date {
+   if (!inQuietHours(at, timeZone, startHour, endHour)) return at;
+-  const cur = new Date(at.getTime());
+-  // Align to the next hour boundary in UTC, then check each hour. Close enough for quiet-hour gating.
+-  cur.setUTCMinutes(0, 0, 0);
+-  cur.setUTCHours(cur.getUTCHours() + 1);
++
++  // start from the given instant and walk forward one *local* hour at a time
++  let cur = new Date(at.getTime());
++
+   for (let i = 0; i < 48; i++) {
++    // Align `cur` to the start of the next local hour in the requested time zone
++    const minuteParts = new Intl.DateTimeFormat('en-US', {
++      timeZone,
++      minute: 'numeric',
++      second: 'numeric',
++    }).formatToParts(cur);
++
++    const minute = Number(minuteParts.find((p) => p.type === 'minute')?.value ?? '0');
++    const second = Number(minuteParts.find((p) => p.type === 'second')?.value ?? '0');
++    const ms = cur.getUTCMilliseconds();
++
++    let offset = 0;
++    if (minute !== 0 || second !== 0 || ms !== 0) {
++      // jump to the start of the next hour in this zone
++      offset = (60 - minute) * 60_000 - second * 1_000 - ms;
++    } else {
++      // already at an hour boundary, move forward one hour
++      offset = 3_600_000;
++    }
++    cur = new Date(cur.getTime() + offset);
++
+     if (!inQuietHours(cur, timeZone, startHour, endHour)) return cur;
+-    cur.setUTCHours(cur.getUTCHours() + 1);
+   }
+   return cur;
+ }
+@@ -57,6 +77,35 @@ export function addDays(at: Date, days: number): Date {
+   return new Date(at.getTime() + days * 86400_000);
+ }
+ 
++/** Calendar date (YYYY‑MM‑DD) of `at` in the supplied IANA time zone.
++ *  Falls back to UTC if the zone is invalid, matching the behaviour of `hourInZone`. */
++export function dayInZone(at: Date, timeZone: string): string {
++  try {
++    const parts = new Intl.DateTimeFormat('en-CA', {
++      timeZone,
++      year: 'numeric',
++      month: '2-digit',
++      day: '2-digit',
++    }).formatToParts(at);
++    const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
++    const m = parts.find((p) => p.type === 'month')?.value ?? '01';
++    const d = parts.find((p) => p.type === 'day')?.value ?? '01';
++    return `${y}-${m}-${d}`;
++  } catch {
++    // invalid zone – fall back to UTC
++    const parts = new Intl.DateTimeFormat('en-CA', {
++      timeZone: 'UTC',
++      year: 'numeric',
++      month: '2-digit',
++      day: '2-digit',
++    }).formatToParts(at);
++    const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
++    const m = parts.find((p) => p.type === 'month')?.value ?? '01';
++    const d = parts.find((p) => p.type === 'day')?.value ?? '01';
++    return `${y}-${m}-${d}`;
++  }
++}
++
+ export const E164 = /^\+[1-9]\d{7,14}$/;
+ 
+ export function normalizePhone(raw: string): string | null {

@@ -18,6 +18,11 @@ TASKS = {
         "file": "normalize_to_e164.py",
         "cmd": ["python3", "-m", "unittest", "tests.test_phone", "-v"],
     },
+    "01-phone-e164-complete": {
+        "kind": "python",
+        "file": "normalize_to_e164.py",
+        "cmd": ["python3", "-m", "unittest", "tests.test_phone", "-v"],
+    },
     "02-debounce": {
         "kind": "node-ts",
         "file": "debounce.ts",
@@ -37,6 +42,26 @@ TASKS = {
         "kind": "node-ts",
         "file": "handle.ts",
         "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_worker.mjs"],
+    },
+    "06-repo-time-whole": {
+        "kind": "node-ts",
+        "file": "worker/src/util/time.ts",
+        "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_time_edit.mjs"],
+    },
+    "06-repo-time-sr": {
+        "kind": "node-ts",
+        "file": "worker/src/util/time.ts",
+        "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_time_edit.mjs"],
+    },
+    "07-repo-storage-whole": {
+        "kind": "node-ts",
+        "file": "src/storage.ts",
+        "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_storage_edit.mjs"],
+    },
+    "07-repo-storage-sr": {
+        "kind": "node-ts",
+        "file": "src/storage.ts",
+        "cmd": ["node", "--experimental-strip-types", "--test", "tests/test_storage_edit.mjs"],
     },
 }
 
@@ -80,7 +105,10 @@ def main() -> int:
     models = sorted(p.name for p in SOLUTIONS.iterdir() if p.is_dir())
     for model in models:
         for task, meta in TASKS.items():
-            rows.append(run_one(model, task, meta))
+            rec = run_one(model, task, meta)
+            if rec.get("status") == "missing":
+                continue  # task not part of this model's solution set
+            rows.append(rec)
     # review scores if present
     reviews = []
     for model in models:

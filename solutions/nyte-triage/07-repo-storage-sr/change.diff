@@ -1,0 +1,36 @@
+diff --git a/src/storage.ts b/src/storage.ts
+index dcecd5c..0acc6b5 100644
+--- a/src/storage.ts
++++ b/src/storage.ts
+@@ -21,3 +21,31 @@ export async function saveState(state: GameState): Promise<void> {
+     // On-device only; a full disk is not fatal to play.
+   }
+ }
++
++/**
++ * Removes the persisted game state from AsyncStorage.
++ * Errors are swallowed to match the behaviour of `saveState`.
++ */
++export async function clearState(): Promise<void> {
++  try {
++    await AsyncStorage.removeItem(STORAGE_KEY);
++  } catch {
++    // Swallow errors – non‑fatal for gameplay.
++  }
++}
++
++/**
++ * Checks whether a valid persisted state exists.
++ * Returns `true` only if a value is present at `STORAGE_KEY` and can be parsed as JSON.
++ * Any missing key, parse error, or storage error results in `false`.
++ */
++export async function hasState(): Promise<boolean> {
++  try {
++    const raw = await AsyncStorage.getItem(STORAGE_KEY);
++    if (!raw) return false;
++    JSON.parse(raw);
++    return true;
++  } catch {
++    return false;
++  }
++}

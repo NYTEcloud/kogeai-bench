@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "format_used": "whole-file",
+  "reason": "applied",
+  "apply_check": true,
+  "paths": [
+    "src/storage.ts"
+  ]
+}

@@ -1,0 +1,96 @@
+diff --git a/worker/src/util/time.ts b/worker/src/util/time.ts
+index 20dbc98..6bded59 100644
+--- a/worker/src/util/time.ts
++++ b/worker/src/util/time.ts
+@@ -21,6 +21,28 @@ export function hourInZone(at: Date, timeZone: string): number {
+   }
+ }
+ 
++/** Calendar date (YYYY-MM-DD) in the given IANA timezone at instant `at`. Falls back to UTC if the timezone is invalid. */
++export function dayInZone(at: Date, timeZone: string): string {
++  const tz = (() => {
++    try {
++      new Intl.DateTimeFormat(undefined, { timeZone });
++      return timeZone;
++    } catch {
++      return 'UTC';
++    }
++  })();
++  const parts = new Intl.DateTimeFormat('en-US', {
++    timeZone: tz,
++    year: 'numeric',
++    month: '2-digit',
++    day: '2-digit',
++  }).formatToParts(at);
++  const y = parts.find((p) => p.type === 'year')?.value ?? '0000';
++  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
++  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
++  return `${y}-${m}-${d}`;
++}
++
+ /** True when local hour is in the quiet window [start, end), wrapping past midnight. */
+ export function inQuietHours(at: Date, timeZone: string, startHour: number, endHour: number): boolean {
+   const start = clampHour(startHour);
+@@ -35,16 +57,56 @@ export function clampHour(h: number): number {
+   return Math.min(23, Math.max(0, Math.floor(h)));
+ }
+ 
+-/** Next instant at or after `at` that is outside quiet hours, by walking hour by hour (max 48). */
++/** Returns the UTC offset in milliseconds for the given IANA timezone at the given instant. */
++function tzOffsetMs(at: number, timeZone: string): number {
++  const d = new Date(at);
++  const parts = new Intl.DateTimeFormat('en-US', {
++    timeZone,
++    year: 'numeric',
++    month: '2-digit',
++    day: '2-digit',
++    hour: '2-digit',
++    minute: '2-digit',
++    second: '2-digit',
++    hourCycle: 'h23',
++  }).formatToParts(d);
++  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
++  const localAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
++  return localAsUtc - Math.floor(at / 1000) * 1000;
++}
++
++/** Returns the instant at the start of the next local hour in the given IANA timezone. */
++function nextLocalHourStart(at: Date, timeZone: string): Date {
++  const parts = new Intl.DateTimeFormat('en-US', {
++    timeZone,
++    year: 'numeric',
++    month: '2-digit',
++    day: '2-digit',
++    hour: '2-digit',
++    minute: '2-digit',
++    second: '2-digit',
++    hourCycle: 'h23',
++  }).formatToParts(at);
++  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
++  const target = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') + 1, 0, 0, 0);
++  // Solve U = target - offset(U) iteratively (converges in ≤2 iterations for real timezones).
++  let u = target;
++  for (let i = 0; i < 3; i++) {
++    const o = tzOffsetMs(u, timeZone);
++    const next = target - o;
++    if (next === u) break;
++    u = next;
++  }
++  return new Date(u);
++}
++
++/** Next instant at or after `at` that is outside quiet hours, by walking local hours (max 48). */
+ export function nextOpenTime(at: Date, timeZone: string, startHour: number, endHour: number): Date {
+   if (!inQuietHours(at, timeZone, startHour, endHour)) return at;
+-  const cur = new Date(at.getTime());
+-  // Align to the next hour boundary in UTC, then check each hour. Close enough for quiet-hour gating.
+-  cur.setUTCMinutes(0, 0, 0);
+-  cur.setUTCHours(cur.getUTCHours() + 1);
++  let cur = nextLocalHourStart(at, timeZone);
+   for (let i = 0; i < 48; i++) {
+     if (!inQuietHours(cur, timeZone, startHour, endHour)) return cur;
+-    cur.setUTCHours(cur.getUTCHours() + 1);
++    cur = nextLocalHourStart(cur, timeZone);
+   }
+   return cur;
+ }
